@@ -163,6 +163,43 @@ body.hall .plaque { color: #efe6d2; background: var(--hall-wood-dark); border-co
   :root:not([data-theme="light"]) body.hall { --hall-wall: #2c2823; --hall-wood: #4a3020; --hall-wood-dark: #2a1a10; }
 }
 :root[data-theme="dark"] body.hall { --hall-wall: #2c2823; --hall-wood: #4a3020; --hall-wood-dark: #2a1a10; }
+/* sunset: the sun crosses the hall and the light warms, then dims */
+.sun {
+  display: none; position: fixed; z-index: 0; pointer-events: none;
+  width: 3.4rem; height: 3.4rem; border-radius: 50%;
+  background: radial-gradient(circle, #fff3c4 0 34%, #f2b84b 58%, rgba(242, 184, 75, 0) 72%);
+  left: calc(4% + var(--day, 0) * 84%);
+  top: calc(2.4rem + var(--day, 0) * var(--day, 0) * 6rem);
+  transition: left 1s linear, top 1s linear;
+}
+body.hall .sun { display: block; }
+body.hall::before {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(150, 60, 10, calc(var(--day, 0) * 0.32)), rgba(25, 12, 35, calc(var(--day, 0) * 0.3)));
+}
+.daylight { float: right; margin: 0 0 .5rem 1rem; font-size: .9rem; font-weight: 600; color: var(--muted); }
+.daylight.low { color: var(--seal); }
+.fact {
+  clear: both; margin: 1.25rem 0 0; padding: .6rem .85rem;
+  font-size: .97rem; line-height: 1.5;
+  border-left: 3px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 9%, transparent);
+}
+.fact strong { font-weight: 700; }
+.wall {
+  clear: both; margin: 1.25rem 0 1rem; padding: 1rem 1.1rem .9rem;
+  background: #f4ecd6; color: #1d2729;
+  border: 2px solid #a2342a; outline: 1px solid #a2342a; outline-offset: 3px;
+}
+.wall-title { font-family: "Noto Serif TC", serif; font-weight: 900; font-size: 1.8rem; color: #a2342a; text-align: center; margin: 0 auto .4rem; line-height: 1.2; }
+.wall-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .25rem .75rem; }
+.wall-list li { display: flex; gap: .5rem; align-items: baseline; padding: .2rem .4rem; font-size: 1rem; }
+.wall-list .rk { min-width: 2.2rem; text-align: right; font-size: .85rem; color: #4a5a5b; }
+.wall-list .nm[lang] { font-family: "Noto Serif TC", serif; font-weight: 500; }
+.wall-list li.you { background: #a2342a; color: #f4ecd6; font-weight: 700; }
+.wall-list li.you .rk { color: #f4ecd6; }
+.wall-note { margin: .6rem 0 0; font-size: .95rem; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .sun { transition: none; } }
 .prize {
   clear: both; text-align: center; margin: 1.5rem 0 1rem; padding: 1.25rem 1rem;
   background: #17100d; color: #efe6d2;
@@ -253,6 +290,7 @@ footer { margin-top: 2rem; font-size: .9rem; color: var(--muted); }
 <body>
 <div class="plaque" lang="zh-Hant" role="img" aria-label="Examination compound">貢院</div>
 <main class="sheet" id="sheet" aria-live="polite"></main>
+<div class="sun" aria-hidden="true"></div>
 
 <script>
 // ---------- Tweak these to rebalance the game ----------
@@ -267,6 +305,7 @@ const CONFIG = {
     signal: 0.4            // bribery scheme exposed
   },
   groupRisk: 0.1,          // chance someone in your guarantee group is caught and you're punished with him
+  daylightSeconds: 90,     // time from the first question until sunset
   neighborAccuracy: 0.7    // how often a passed answer is actually right
 };
 
@@ -337,6 +376,97 @@ function drawQuestions() {
 }
 let QUESTIONS = drawQuestions();
 
+// ---------- “What really happened” notes ----------
+const FACTS = {
+  search: "Guards inspected candidates at the gate, and patrol officials walked the hall during the exam.",
+  notes: "In 1096 the Song Ministry of Rites called smuggled books and hired substitutes the two most harmful kinds of cheating.",
+  notesCaught: "Song rules removed a candidate caught with books on the spot and barred him from the next two to five exams.",
+  pass: "The ban on passing answers dates from the early Song, and every later dynasty kept it.",
+  substitute: "A 985 edict barred anyone who used a ghostwriter from office for life, and punished his guarantors too.",
+  handwriting: "Officials compared the handwriting on a candidate’s exam papers with the family statement he filed when he registered.",
+  sealing: "Sealing names and recopying every paper were both fully put into practice in the Northern Song.",
+  dusk: "Song exams ran in daylight only. Candles were banned so no one could cheat in the dark.",
+  group: "Candidates vouched for one another in groups, and guarantors could be barred when one of them cheated.",
+  palace: "Starting in 1057, no one who reached the palace exam was failed there. The emperor only ranked them."
+};
+const fact = key => FACTS[key] ? `<p class="fact"><strong>What really happened:</strong> ${FACTS[key]}</p>` : "";
+const CAUGHT_FACT = { notes: "notesCaught", pass: "pass", substitute: "substitute" };
+
+// ---------- Sunset timer ----------
+function startDay() {
+  if (!S || S.dayStarted) return;
+  S.dayStarted = true;
+  S.dayLeft = CONFIG.daylightSeconds;
+  S.dayTimer = setInterval(() => {
+    S.dayLeft--;
+    updateDay();
+    if (S.dayLeft <= 0) { stopDay(); dusk(); }
+  }, 1000);
+}
+function stopDay() {
+  if (S && S.dayTimer) { clearInterval(S.dayTimer); S.dayTimer = null; }
+}
+function updateDay() {
+  const left = S && S.dayStarted ? Math.max(0, S.dayLeft) : CONFIG.daylightSeconds;
+  document.documentElement.style.setProperty("--day", (1 - left / CONFIG.daylightSeconds).toFixed(3));
+  const el = document.getElementById("daylight");
+  if (el) { el.textContent = `Daylight left: ${left} seconds`; el.classList.toggle("low", left <= 15); }
+}
+function dusk() {
+  S.log.push("The sun set before you finished. Your paper was collected unfinished.");
+  render(`
+    <p class="progress">Sunset</p>
+    <h2>The light is gone</h2>
+    <p>The sun has set over the hall. Candles are forbidden, so the officials collect every paper, finished or not. Anything you didn’t answer counts against you.</p>
+    ${fact("dusk")}
+    <div class="choices">${btn("Hand in your paper", grading, "primary")}</div>
+  `, "日暮");
+}
+
+// ---------- Palace exam and results wall ----------
+function palace() {
+  const write = (label, lo, hi) => () => {
+    S.rank = lo + Math.floor(Math.random() * (hi - lo + 1));
+    S.palaceDone = true;
+    S.log.push(`Palace exam: wrote ${label}. Ranked number ${S.rank}.`);
+    result();
+  };
+  render(`
+    <p class="progress">The palace examination</p>
+    <h2>Before the emperor</h2>
+    <p>You passed the departmental exam. Now Emperor Renzong himself sets the final test: a poem, a rhapsody, and a discourse.</p>
+    <p>This spring, chief examiner Ouyang Xiu failed candidates who wrote in the showy, obscure “Imperial Academy style.” How will you write?</p>
+    <div class="choices">
+      ${btn("In the plain, clear style Ouyang Xiu admires", write("in the plain style", 8, 80))}
+      ${btn("Safely, imitating last exam’s top papers", write("safely", 60, 200))}
+      ${btn("In the dazzling Imperial Academy style", write("in the Imperial Academy style", 160, 380))}
+    </div>
+    ${fact("palace")}
+  `, "殿試");
+}
+
+const SURNAMES = "王李張劉陳楊趙黃周吳徐孫馬朱胡林郭何高羅".split("");
+const GIVEN = "安伯昌道方浩景俊禮明彥文修仲子正德清元之".split("");
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const randName = () => pick(SURNAMES) + pick(GIVEN) + (Math.random() < 0.6 ? pick(GIVEN) : "");
+
+function wallHTML(passed) {
+  const start = passed ? Math.max(1, S.rank - 5) : 1;
+  let rows = "";
+  for (let n = start; n < start + 11; n++) {
+    const you = passed && n === S.rank;
+    rows += you
+      ? `<li class="you"><span class="rk">${n}</span><span class="nm">You</span></li>`
+      : `<li><span class="rk">${n}</span><span class="nm" lang="zh-Hant">${randName()}</span></li>`;
+  }
+  return `
+    <div class="wall">
+      <p class="wall-title" lang="zh-Hant">榜</p>
+      <ol class="wall-list">${rows}</ol>
+      <p class="wall-note">${passed ? `You find your name: number ${S.rank} on the list.` : "You read the list twice. Your name isn’t on it."}</p>
+    </div>`;
+}
+
 const OLD_QUESTIONS = [
   {
     title: "First question: the classics",
@@ -367,6 +497,8 @@ const ESSAY_OPTIONS = [
 // ---------- State ----------
 let S;
 function reset() {
+  stopDay();
+  document.documentElement.style.setProperty("--day", "0");
   S = { step: 0, score: 0, hasNotes: false, signal: false, cheats: 0, log: [], spins: [], status: null };
   QUESTIONS = drawQuestions();
 }
@@ -378,8 +510,12 @@ function render(html, margin) {
   const avatar = S && S.gender && !html.includes('class="seal')
     ? `<div class="avatar" aria-hidden="true">${figure(S.gender === "woman" ? "disguised" : "man", STATUS_LOOK[S.status] || {})}</div>` : "";
   // inside the hall (the questions and the essay), switch to the examination-hall backdrop
-  document.body.classList.toggle("hall", margin === "經義" || margin === "策論");
-  sheet.innerHTML = `<div class="margin-title" aria-hidden="true">${margin}</div>` + avatar + html;
+  const timed = margin === "經義" || margin === "策論";
+  document.body.classList.toggle("hall", timed || margin === "日暮");
+  if (timed) startDay(); else stopDay();
+  const day = timed ? `<p class="daylight" id="daylight"></p>` : "";
+  sheet.innerHTML = `<div class="margin-title" aria-hidden="true">${margin}</div>` + avatar + day + html;
+  if (timed) updateDay();
   const first = sheet.querySelector("button");
   if (first) first.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
@@ -618,6 +754,7 @@ function gate() {
     <h2>Outside the examination hall</h2>
     <p>You and nine other candidates have vouched for one another. If any of you cheats, the rest can be punished with him.</p>
     <p>The guards are about to search you. What will you do?</p>
+    ${fact("group")}
     <div class="choices">
       ${btn("Go in with nothing hidden", goClean)}
       ${btn(`Hide notes in your robe (挟書)<span class="risk-inline">${pct(CONFIG.risk.smuggle)} chance the guards find them</span>`, hideNotes)}
@@ -634,6 +771,7 @@ function goClean() {
     <p class="progress">At the gate</p>
     <h2>The entrance search</h2>
     <p>Guards pat down your robes and look inside your food basket. You have nothing to hide, and they wave you through.</p>
+    ${fact("search")}
     <div class="choices">${btn("Take your seat", () => question(0), "primary")}</div>
   `, "搜檢");
 }
@@ -647,6 +785,7 @@ function hideNotes() {
     <p class="progress">At the gate</p>
     <h2>Through the gate</h2>
     <p>The guard’s hands pass right over the lining of your robe. The notes are yours to use.</p>
+    ${fact("notes")}
     <div class="choices">${btn("Take your seat", () => question(0), "primary")}</div>
   `, "搜檢");
 }
@@ -659,6 +798,7 @@ function hireSub() {
     <p class="progress">At the gate</p>
     <h2>Someone else takes your seat</h2>
     <p>Your substitute walks into the hall under your name. You wait outside while a stranger writes your future.</p>
+    ${fact("handwriting")}
     <div class="choices">${btn("Wait for the results", subCheck, "primary")}</div>
   `, "代筆");
 }
@@ -763,6 +903,7 @@ function question(i) {
           <p>${shown}</p>
         </div>
         <p class="note">No one saw you. You copy the answer onto your paper.</p>
+        ${fact(kind === "pass" ? "pass" : "notes")}
         <div class="choices">${btn("Continue", next, "primary")}</div>
       `, "經義");
     };
@@ -830,6 +971,7 @@ function grading() {
     <p class="progress">After the exam</p>
     <h2>The papers are graded</h2>
     <p>Your name is pasted over and sealed. A clerk recopies your answers in his own hand, so no examiner can recognize you. Then the examiners, locked inside the compound until grading is done, rank every paper. Only a small share of candidates will pass.</p>
+    ${fact("sealing")}
     <div class="choices">${btn("See your result", result, "primary")}</div>
   `, "糊名");
 }
@@ -837,13 +979,16 @@ function grading() {
 function result() {
   const total = QUESTIONS.length + 1;
   let passed, why;
-  if (S.substitute) { passed = true; why = "Your substitute wrote strong answers, and no one caught the swap. Your name goes on the list, though you never wrote a word."; }
+  if (S.final) { passed = S.final.passed; why = S.final.why; }
+  else if (S.substitute) { passed = true; why = "Your substitute wrote strong answers, and no one caught the swap. Your name goes on the list, though you never wrote a word."; }
   else if (S.signal) { passed = true; why = "The bribed examiner spotted your phrase and ranked you near the top, whatever your answers said."; }
   else if (S.score === total) { passed = true; why = "Every answer was sound. You earned your place on the list."; }
   else if (S.score === total - 1) {
     passed = roll(0.5);
     why = passed ? "One answer was weak, but you squeezed in under the quota." : "One weak answer, and the quota was small. Strong papers were turned away this year, and yours was one of them.";
   } else { passed = false; why = "Too many weak answers. Your name isn’t on the list."; }
+  S.final = { passed, why };
+  if (passed && !S.palaceDone) return palace();
 
   const seal = passed ? "及第" : "落第";
   render(`
@@ -852,6 +997,7 @@ function result() {
     <h2>${passed ? "You passed" : "You failed"}</h2>
     <p>${why}</p>
     <p>Score: ${S.score} of ${total}. Times you cheated: ${S.cheats}.</p>
+    ${wallHTML(passed)}
     <ul class="log">${S.log.map(l => `<li>${l}</li>`).join("")}</ul>
     ${reflection(passed)}
     ${passed
@@ -870,6 +1016,7 @@ function caught(how, penalty) {
     <h2>You were caught</h2>
     <p>${how}</p>
     <p>${penalty || "You’re disqualified on the spot."}</p>
+    ${fact(CAUGHT_FACT[Object.keys(PENALTY).find(k => PENALTY[k] === penalty)])}
     <ul class="log">${S.log.map(l => `<li>${l}</li>`).join("")}</ul>
     <p class="note">Was it worth the risk? Would you have passed without cheating?</p>
     <p class="wait">There is no second try today. You go home in disgrace, and wait.</p>
