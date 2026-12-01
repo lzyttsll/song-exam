@@ -185,6 +185,9 @@ body.hall::before {
   border-left: 3px solid var(--gold);
   background: color-mix(in srgb, var(--gold) 9%, transparent);
 }
+.fact.reading { border-left-color: var(--seal); background: color-mix(in srgb, var(--seal) 7%, transparent); }
+.fact cite { display: block; margin-top: .35rem; font-style: normal; font-size: .85rem; color: var(--muted); }
+.fact cite i { font-style: italic; }
 .fact strong { font-weight: 700; }
 .wall {
   clear: both; margin: 1.25rem 0 1rem; padding: 1rem 1.1rem .9rem;
@@ -200,6 +203,14 @@ body.hall::before {
 .wall-list li.you .rk { color: #f4ecd6; }
 .wall-note { margin: .6rem 0 0; font-size: .95rem; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .sun { transition: none; } }
+.music-btn {
+  position: fixed; z-index: 5; right: .75rem; top: calc(env(safe-area-inset-top, 0px) + .75rem);
+  font: inherit; font-size: .85rem; font-weight: 600; text-align: center;
+  padding: .35rem .85rem; border-radius: 999px; cursor: pointer;
+  background: #17100d; color: #c9a24a; border: 1px solid #c9a24a;
+}
+.music-btn:hover { border-color: #efe6d2; color: #efe6d2; }
+.music-btn[aria-pressed="false"] { opacity: .65; }
 .prize {
   clear: both; text-align: center; margin: 1.5rem 0 1rem; padding: 1.25rem 1rem;
   background: #17100d; color: #efe6d2;
@@ -291,6 +302,7 @@ footer { margin-top: 2rem; font-size: .9rem; color: var(--muted); }
 <div class="plaque" lang="zh-Hant" role="img" aria-label="Examination compound">貢院</div>
 <main class="sheet" id="sheet" aria-live="polite"></main>
 <div class="sun" aria-hidden="true"></div>
+<button class="music-btn" id="music-btn" type="button" aria-pressed="true">♪ Music on</button>
 
 <script>
 // ---------- Tweak these to rebalance the game ----------
@@ -307,6 +319,8 @@ const CONFIG = {
   groupRisk: 0.1,          // chance someone in your guarantee group is caught and you're punished with him
   daylightSeconds: 90,     // time from the first question until sunset
   oneMissPassChance: 0.15, // chance a paper with one wrong answer still makes the quota (0 = never)
+  musicOn: true,           // background music starts on the first tap (browsers require a tap first)
+  suspicion: 0.1,          // each earlier cheat adds this much to the next risk (0.1 = +10 points)
   neighborAccuracy: 0.7    // how often a passed answer is actually right
 };
 
@@ -393,6 +407,157 @@ const FACTS = {
 const fact = key => FACTS[key] ? `<p class="fact"><strong>What really happened:</strong> ${FACTS[key]}</p>` : "";
 const CAUGHT_FACT = { notes: "notesCaught", pass: "pass", substitute: "substitute" };
 
+// risk grows with every earlier cheat: the proctors get more suspicious (capped at 90%)
+const riskNow = base => Math.min(0.9, base + CONFIG.suspicion * (S ? S.cheats : 0));
+
+// ---------- Background music (composed in code: pentatonic “guzheng” loop) ----------
+const Music = (() => {
+  let ctx = null, master = null, noise = null, timer = null, next = 0, step = 0, fast = false;
+  let on = CONFIG.musicOn;
+  // 8 bars of eighth notes on the D pentatonic scale (D E F# A B); 0 = rest
+  const MEL = [
+    74, 71, 69, 71, 74, 76, 74, 0,   71, 69, 66, 69, 71, 0, 69, 66,
+    64, 66, 69, 71, 69, 66, 64, 66,  62, 0, 66, 69, 64, 0, 62, 0,
+    69, 71, 74, 76, 74, 71, 69, 71,  74, 76, 78, 76, 74, 0, 71, 0,
+    69, 71, 69, 66, 64, 66, 69, 0,   62, 64, 66, 64, 62, 0, 0, 0
+  ];
+  const BASS = [[50, 57], [47, 54], [52, 57], [50, 57], [57, 50], [47, 54], [45, 52], [50, 57]];
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const env = (g, t, peak, decay) => {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  };
+  function pluck(t, m, vol) {
+    const f = hz(m);
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), g2 = ctx.createGain(), lp = ctx.createBiquadFilter();
+    o.type = "triangle"; o.frequency.setValueAtTime(f * 1.015, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.04);
+    o2.type = "sawtooth"; o2.frequency.setValueAtTime(f, t); g2.gain.value = 0.22;
+    lp.type = "lowpass"; lp.frequency.setValueAtTime(f * 6, t); lp.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.5);
+    env(g, t, vol, 0.9);
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(lp); lp.connect(master);
+    o.start(t); o2.start(t); o.stop(t + 1); o2.stop(t + 1);
+  }
+  function bass(t, m) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(hz(m), t);
+    env(g, t, 0.45, 0.45); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.5);
+  }
+  function block(t) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(1250, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.03);
+    env(g, t, 0.12, 0.06); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.08);
+  }
+  function drum(t) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.15);
+    env(g, t, 0.6, 0.25); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.3);
+  }
+  function gong(t) {
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noise; bp.type = "bandpass"; bp.frequency.value = 420; bp.Q.value = 2;
+    env(g, t, 0.12, 2); src.connect(bp); bp.connect(g); g.connect(master); src.start(t); src.stop(t + 2);
+    const o = ctx.createOscillator(), g2 = ctx.createGain();
+    o.type = "sine"; o.frequency.value = 98; env(g2, t, 0.15, 2.5); o.connect(g2); g2.connect(master); o.start(t); o.stop(t + 2.6);
+  }
+  function schedule() {
+    const eighth = 60 / (fast ? 168 : 132) / 2;
+    while (next < ctx.currentTime + 0.12) {
+      const idx = step % MEL.length, i = step % 8, bar = Math.floor(idx / 8);
+      if (MEL[idx]) pluck(next, MEL[idx], 0.32);
+      if (i === 0 || i === 4) bass(next, BASS[bar][i === 0 ? 0 : 1]);
+      if (i === 0) drum(next);
+      if (i % 2 === 1) block(next);
+      if (idx === 0 && step > 0) gong(next);
+      next += eighth; step++;
+    }
+  }
+  function ensure() {
+    if (!on) return false;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = 0.22; master.connect(ctx.destination);
+      noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = noise.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return true;
+  }
+  function start() {
+    if (!ensure() || timer) return;
+    next = ctx.currentTime + 0.05;
+    timer = setInterval(schedule, 25);
+  }
+  function tick(t) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(2200, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.015);
+    env(g, t, 0.18, 0.03); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.04);
+  }
+  function crash(t) {
+    const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noise; hp.type = "highpass"; hp.frequency.value = 1500;
+    env(g, t, 0.25, 0.4); src.connect(hp); hp.connect(g); g.connect(master); src.start(t); src.stop(t + 0.5);
+  }
+  // a brush stroke on paper: a short burst of filtered noise
+  function swish(t, vol) {
+    const dur = 0.08 + Math.random() * 0.22;
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noise;
+    bp.type = "bandpass"; bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(2500 + Math.random() * 2000, t);
+    bp.frequency.linearRampToValueAtTime(1800 + Math.random() * 1500, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp); bp.connect(g); g.connect(master);
+    src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
+  }
+  // other candidates writing around you, at random moments
+  let amb = null;
+  function ambience(want) {
+    if (!want) { if (amb) { clearTimeout(amb); amb = null; } return; }
+    if (amb || !ensure()) return;
+    const loop = () => {
+      if (!on) { amb = null; return; }
+      const t = ctx.currentTime + 0.02, n = 1 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < n; k++) swish(t + k * (0.12 + Math.random() * 0.15), 0.05 + Math.random() * 0.05);
+      amb = setTimeout(loop, 400 + Math.random() * 1300);
+    };
+    loop();
+  }
+  // sound effects, all composed from the same instruments as the music
+  function sfx(name, dur) {
+    if (!ensure()) return;
+    const t = ctx.currentTime + 0.02;
+    const seq = (notes, gap, vol) => notes.forEach((m, k) => pluck(t + k * gap, m, vol));
+    if (name === "spin") {          // clicks that slow down as the wheel does
+      const total = dur || 4.2;
+      for (let tt = t; tt < t + total; ) { tick(tt); const p = (tt - t) / total; tt += 0.035 + 0.35 * p * p; }
+    } else if (name === "reborn") { seq([62, 66, 69, 74, 78], 0.07, 0.35); }
+    else if (name === "allowed") { seq([74, 81], 0.12, 0.4); }
+    else if (name === "barred") { drum(t); gong(t); seq([57, 50], 0.25, 0.35); }
+    else if (name === "caught") { crash(t); drum(t); drum(t + 0.12); gong(t + 0.05); }
+    else if (name === "fail") { drum(t); seq([71, 69, 66, 62], 0.28, 0.35); gong(t + 1.1); }
+    else if (name === "pass") { drum(t); seq([74, 76, 78, 81, 86], 0.09, 0.4); gong(t + 0.45); }
+    else if (name === "dusk") { gong(t); seq([69, 66], 0.35, 0.3); }
+    else if (name === "write") { for (let k = 0; k < 3; k++) swish(t + k * 0.11, 0.14); }
+  }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  function label() {
+    const b = document.getElementById("music-btn");
+    if (b) { b.textContent = on ? "♪ Sound on" : "♪ Sound off"; b.setAttribute("aria-pressed", String(on)); }
+  }
+  function toggle() {
+    if (on && !timer) start();
+    else { on = !on; on ? start() : (stop(), ambience(false)); }
+    if (on && document.body.classList.contains("hall")) ambience(true);
+    label();
+  }
+  return { start, toggle, label, sfx, ambience, setFast: v => { fast = v; } };
+})();
+
 // ---------- Sunset timer ----------
 function startDay() {
   if (!S || S.dayStarted) return;
@@ -405,6 +570,7 @@ function startDay() {
   }, 1000);
 }
 function stopDay() {
+  Music.setFast(false);
   if (S && S.dayTimer) { clearInterval(S.dayTimer); S.dayTimer = null; }
 }
 function updateDay() {
@@ -412,8 +578,10 @@ function updateDay() {
   document.documentElement.style.setProperty("--day", (1 - left / CONFIG.daylightSeconds).toFixed(3));
   const el = document.getElementById("daylight");
   if (el) { el.textContent = `Daylight left: ${left} seconds`; el.classList.toggle("low", left <= 15); }
+  if (S && S.dayTimer) Music.setFast(left <= 15);
 }
 function dusk() {
+  Music.sfx("dusk");
   S.log.push("The sun set before you finished. Your paper was collected unfinished.");
   render(`
     <p class="progress">Sunset</p>
@@ -514,6 +682,7 @@ function render(html, margin) {
   const timed = margin === "經義" || margin === "策論";
   document.body.classList.toggle("hall", timed || margin === "日暮");
   if (timed) startDay(); else stopDay();
+  Music.ambience(timed);
   const day = timed ? `<p class="daylight" id="daylight"></p>` : "";
   sheet.innerHTML = `<div class="margin-title" aria-hidden="true">${margin}</div>` + avatar + day + html;
   if (timed) updateDay();
@@ -600,6 +769,8 @@ function spin(e) {
   const target = (((360 - (i + 0.5) * seg - jitter) % 360) + 360) % 360;
   wheelRot = Math.ceil(wheelRot / 360) * 360 + 1800 + target;
   document.getElementById("wheel").style.transform = `rotate(${wheelRot}deg)`;
+  if (S.spins.length) Music.sfx("reborn");
+  Music.sfx("spin", window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.7 : 4.2);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   setTimeout(() => showStatus(i, b), reduce ? 700 : 4200);
 }
@@ -610,6 +781,7 @@ function showStatus(i, b) {
   const out = document.getElementById("status-out");
   if (st.ok) {
     b.hidden = true;
+    Music.sfx("allowed");
     out.innerHTML = `
       <div class="status-card">
         <h3>${st.title}</h3>
@@ -623,6 +795,7 @@ function showStatus(i, b) {
       </div>`;
   } else {
     S.log.push(`Born as ${st.as}. Barred from the exam.`);
+    Music.sfx("barred");
     b.disabled = false; b.textContent = S.spins.length >= 2 ? "Be born again (last life)" : "Be born again";
     out.innerHTML = `
       <div class="notice-wrap">
@@ -658,6 +831,8 @@ const STATUS_LOOK = {
   farmer:   { robe: "#d6cdb4", sash: "#7a5232" }   // undyed hemp, plain cord
 };
 
+const READING_NOTE = `<p class="fact reading"><strong>From our reading:</strong> By the end of the Song, perhaps 400,000 men sat the prefectural exams, and in some places only 1 in 333 passed.<cite>Patricia Buckley Ebrey, <i>The Cambridge Illustrated History of China</i>, Chapter 6, “The Literati Elite”</cite></p>`;
+
 function introScene() {
   const gate = `<svg viewBox="0 0 120 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <rect x="18" y="40" width="12" height="90" fill="#8a241b" stroke="#1d2729" stroke-width="1.5"/>
@@ -682,6 +857,7 @@ function intro() {
     <h1>The Examination Hall</h1>
     <p>Kaifeng, the Song capital, spring of 1057. You have spent years memorizing the classics for this one exam. Pass, and you become an official. Fail, and you wait years for another chance.</p>
     <p>Along the way, people will offer you ways to cheat. Each one helps, and each one could end your exam on the spot.</p>
+    ${READING_NOTE}
     <p class="note">About three minutes. Every run is different.</p>
     <div class="choices">${btn("Find out who you were born as", wheel, "primary")}</div>
   `, "貢院");
@@ -778,8 +954,9 @@ function goClean() {
 }
 
 function hideNotes() {
+  const r = riskNow(CONFIG.risk.smuggle);
   S.cheats++;
-  if (roll(CONFIG.risk.smuggle)) return caught("A guard finds the notes sewn into the lining of your robe before you reach your seat.", PENALTY.notes);
+  if (roll(r)) return caught("A guard finds the notes sewn into the lining of your robe before you reach your seat.", PENALTY.notes);
   S.hasNotes = true;
   S.log.push("Smuggled notes past the gate search.");
   render(`
@@ -792,8 +969,9 @@ function hideNotes() {
 }
 
 function hireSub() {
+  const r = riskNow(CONFIG.risk.subGate);
   S.cheats++;
-  if (roll(CONFIG.risk.subGate)) return caught("A guard checks your substitute against the description on your registration papers. The face doesn’t match.", PENALTY.substitute);
+  if (roll(r)) return caught("A guard checks your substitute against the description on your registration papers. The face doesn’t match.", PENALTY.substitute);
   S.log.push("Paid a substitute to sit the exam under your name. He got past the gate.");
   render(`
     <p class="progress">At the gate</p>
@@ -813,6 +991,7 @@ function subCheck() {
 }
 
 function groupPunished() {
+  Music.sfx("caught");
   S.log.push("Punished because a man in your guarantee group was caught.");
   render(`
     <div class="seal" role="img" aria-label="Collective punishment">連坐</div>
@@ -863,6 +1042,7 @@ function question(i) {
   const q = QUESTIONS[i];
   const next = () => (i + 1 < QUESTIONS.length ? question(i + 1) : essay());
   const answer = k => {
+    Music.sfx("write");
     const right = k === q.answer;
     if (right) S.score++;
     S.log.push(`${q.title}: answered on your own, ${right ? "correctly" : "incorrectly"}.`);
@@ -884,8 +1064,9 @@ function question(i) {
       pass: ["Take a passed answer? (傳義)", "The candidate at the next desk slides a folded slip toward you with this answer written on it. He might be wrong, though."]
     }[kind];
     const use = () => {
+      const r = riskNow(CONFIG.risk[kind]);
       S.cheats++;
-      if (roll(CONFIG.risk[kind])) {
+      if (roll(r)) {
         const how = { notes: "A patrolling official spots the notes in your hand.", pass: "A patrolling official sees the slip change hands." }[kind];
         return caught(how, PENALTY[kind]);
       }
@@ -912,7 +1093,7 @@ function question(i) {
       <div class="offer">
         <h3>${text[0]}</h3>
         <p>${text[1]}</p>
-        <p class="risk">Chance of being caught: ${pct(CONFIG.risk[kind])}</p>
+        <p class="risk">Chance of being caught: ${pct(riskNow(CONFIG.risk[kind]))}</p>${S.cheats ? `<p class="risk">You’ve cheated before. The proctor is watching you more closely.</p>` : ""}
         <div class="choices">${btn("Cheat on this question", use)}${btn("Answer on my own", () => showOptions())}</div>
       </div>`;
   }
@@ -938,12 +1119,13 @@ function question(i) {
 
 function essay() {
   const choose = k => {
+    Music.sfx("write");
     // the empty flattery essay earns nothing
     if (k !== 2) S.score++;
     S.log.push(`Policy essay: ${k === 2 ? "wrote empty flattery, which earned nothing" : "wrote a real argument"}.`);
     grading();
   };
-  const sigRisk = S.status === "official" ? 0.2 : CONFIG.risk.signal;
+  const sigRisk = riskNow(S.status === "official" ? 0.2 : CONFIG.risk.signal);
   const poor = S.status === "farmer";
   render(`
     <p class="progress">Question 4 of 4</p>
@@ -953,7 +1135,7 @@ function essay() {
     ${poor ? POOR_OFFER : ""}<div class="offer" ${poor ? "hidden" : ""}>
       <h3>Buy a secret signal?</h3>
       <p>A clerk slips you a note. Names are sealed on every paper, and clerks recopy each answer so examiners can’t recognize handwriting. But if you work this exact phrase into your essay, an examiner who has been paid will know it’s yours.</p>
-      <p class="risk">Chance the scheme is exposed: ${pct(sigRisk)}</p>
+      <p class="risk">Chance the scheme is exposed: ${pct(sigRisk)}</p>${S.cheats ? `<p class="risk">You’ve cheated before. The officials are watching you more closely.</p>` : ""}
       <div class="choices">${btn("Pay and use the signal phrase", () => {
         S.cheats++;
         if (roll(sigRisk)) return caught("Another official notices the same odd phrase in a paper and traces it back to the bribe.", PENALTY.signal);
@@ -973,6 +1155,7 @@ function grading() {
     <h2>The papers are graded</h2>
     <p>Your name is pasted over and sealed. A clerk recopies your answers in his own hand, so no examiner can recognize you. Then the examiners, locked inside the compound until grading is done, rank every paper. Only a small share of candidates will pass.</p>
     ${fact("sealing")}
+    ${READING_NOTE}
     <div class="choices">${btn("See your result", result, "primary")}</div>
   `, "糊名");
 }
@@ -991,6 +1174,7 @@ function result() {
   S.final = { passed, why };
   if (passed && !S.palaceDone) return palace();
 
+  Music.sfx(passed ? "pass" : "fail");
   const seal = passed ? "及第" : "落第";
   render(`
     <div class="seal" role="img" aria-label="${passed ? "Passed" : "Failed"}">${seal}</div>
@@ -1010,6 +1194,7 @@ function result() {
 }
 
 function caught(how, penalty) {
+  Music.sfx("caught");
   S.log.push("Caught cheating.");
   render(`
     <div class="seal one" role="img" aria-label="Expelled">黜</div>
@@ -1044,6 +1229,11 @@ function baseReflection(passed) {
   if (S.cheats === 0 && passed) return `<p class="note">You passed honestly. How many candidates around you had the same years of study but less luck?</p>`;
   return `<p class="note">You cheated and failed anyway. Was the risk ever going to pay off?</p>`;
 }
+
+// music: the toggle button, plus start on the first tap anywhere (browsers block sound until then)
+document.getElementById("music-btn").addEventListener("click", () => Music.toggle());
+document.addEventListener("click", e => { if (!e.target.closest("#music-btn")) Music.start(); });
+Music.label();
 
 intro();
 </script>
