@@ -104,6 +104,42 @@ body {
   filter: drop-shadow(0 .15rem .2rem rgba(0, 0, 0, 0.35));
 }
 @media (prefers-reduced-motion: reduce) { .wheel-wrap .wheel { transition-duration: .6s; } }
+/* opening scene: candidates walking toward the examination gate */
+.scene {
+  position: relative; height: 9.5rem; margin: -.5rem 0 1.5rem;
+  overflow: hidden;
+  border-bottom: 2px solid var(--line);
+}
+.scene .gate { position: absolute; right: 3%; bottom: 0; width: 8.5rem; z-index: 2; }
+.scene .gate svg { display: block; width: 100%; height: auto; }
+.scene .walker {
+  position: absolute; bottom: 0; width: 2.6rem; z-index: 1;
+  animation: walk 14s linear infinite;
+  opacity: 0;
+}
+.scene .walker > div { animation: bob .45s ease-in-out infinite alternate; }
+.scene .walker svg { display: block; width: 100%; height: auto; }
+.scene .lantern { transform-box: fill-box; transform-origin: 50% 0; animation: swing 2.8s ease-in-out infinite alternate; }
+.scene .lantern.b { animation-delay: -1.4s; }
+@keyframes walk {
+  0% { left: -8%; opacity: 0; }
+  6% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { left: 78%; opacity: 0; }
+}
+@keyframes bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes swing { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .scene .walker, .scene .walker > div, .scene .lantern { animation: none; }
+  .scene .walker { opacity: 1; }
+  .scene .walker:nth-of-type(2) { left: 14%; } .scene .walker:nth-of-type(3) { left: 30%; }
+  .scene .walker:nth-of-type(4) { left: 46%; } .scene .walker:nth-of-type(5) { left: 62%; }
+}
+@media (max-width: 34rem) {
+  .scene { height: 7.5rem; }
+  .scene .gate { width: 6.5rem; }
+  .scene .walker { width: 2.1rem; }
+}
 .prize {
   clear: both; text-align: center; margin: 1.5rem 0 1rem; padding: 1.25rem 1rem;
   background: #17100d; color: #efe6d2;
@@ -386,9 +422,27 @@ const POOR_OFFER = `
       <p>Other candidates are paying a clerk for a phrase that a bribed examiner will recognize in their essays. You can’t afford it.</p>
     </div>`;
 
+function introScene() {
+  const gate = `<svg viewBox="0 0 120 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="18" y="40" width="12" height="90" fill="#8a241b" stroke="#1d2729" stroke-width="1.5"/>
+    <rect x="90" y="40" width="12" height="90" fill="#8a241b" stroke="#1d2729" stroke-width="1.5"/>
+    <rect x="8" y="42" width="104" height="9" fill="#8a241b" stroke="#1d2729" stroke-width="1.5"/>
+    <path d="M0 38 Q60 24 120 38 L112 28 Q60 14 8 28 Z" fill="#1d2729" stroke="#c9a24a" stroke-width="1.5"/>
+    <rect x="42" y="53" width="36" height="17" fill="#17100d" stroke="#c9a24a" stroke-width="1.5"/>
+    <text x="60" y="62.5" text-anchor="middle" dominant-baseline="middle" fill="#c9a24a" font-family="Noto Serif TC, serif" font-weight="900" font-size="11">貢院</text>
+    <g class="lantern"><line x1="36" y1="51" x2="36" y2="60" stroke="#1d2729" stroke-width="1"/><rect x="33" y="60" width="6" height="2" fill="#c9a24a"/><ellipse cx="36" cy="68" rx="5" ry="6.5" fill="#c8473a" stroke="#1d2729" stroke-width="1"/><rect x="33" y="74" width="6" height="2" fill="#c9a24a"/></g>
+    <g class="lantern b"><line x1="84" y1="51" x2="84" y2="60" stroke="#1d2729" stroke-width="1"/><rect x="81" y="60" width="6" height="2" fill="#c9a24a"/><ellipse cx="84" cy="68" rx="5" ry="6.5" fill="#c8473a" stroke="#1d2729" stroke-width="1"/><rect x="81" y="74" width="6" height="2" fill="#c9a24a"/></g>
+  </svg>`;
+  // four candidates, evenly spaced along the same loop
+  const walkers = [0, 1, 2, 3].map(k =>
+    `<div class="walker" style="animation-delay: ${-k * 3.5}s"><div>${figure("man")}</div></div>`).join("");
+  return `<div class="scene" aria-hidden="true">${walkers}<div class="gate">${gate}</div></div>`;
+}
+
 function intro() {
   reset();
   render(`
+    ${introScene()}
     <h1>The Examination Hall</h1>
     <p>Kaifeng, the Song capital, spring of 1057. You have spent years memorizing the classics for this one exam. Pass, and you become an official. Fail, and you wait years for another chance.</p>
     <p>Along the way, people will offer you ways to cheat. Each one helps, and each one could end your exam on the spot.</p>
