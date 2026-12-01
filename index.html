@@ -222,6 +222,8 @@ body.hall::before {
 .next { margin-top: 2rem; }
 .next button { font-size: .95rem; color: var(--muted); padding: .55rem .9rem; justify-self: start; }
 .preview { list-style: none; padding: 0; margin: 1.25rem 0 .75rem; }
+.zh-q { display: block; margin: .6rem 0 .2rem; font-family: "Noto Serif TC", serif; font-weight: 500; font-size: 1.7rem; letter-spacing: .12em; }
+.gloss { display: block; font-style: italic; color: var(--muted); font-size: 1.02rem; }
 .preview li { padding: .6rem 1rem; margin-bottom: .5rem; border: 1px dashed var(--line); color: var(--muted); font-size: 1.05rem; }
 .risk-inline { display: block; margin-top: .25rem; font-size: .9rem; font-weight: 600; color: var(--seal); }
 .status-card { margin-top: 1.5rem; padding: 1rem 1.1rem; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
@@ -379,14 +381,50 @@ const shuffle = arr => {
   for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; }
   return a;
 };
+// ---------- Song exam questions ----------
+// Early Song jinshi exams: fill in ten Analects passages from memory (帖經), explain ten passages of the
+// Spring and Autumn Annals or Book of Rites (墨義), plus poetry, rhapsody, a discourse and policy questions.
+// Write the correct answer FIRST in each options list; the game shuffles them.
+const TIEJING = [
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">學而時習之，不亦＿乎</span><span class="gloss">“To learn and at due times practice what you have learned — is that not a ___?”</span>`,
+    options: ["說 (a pleasure)", "難 (a hardship)", "遠 (a distant goal)"] },
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">三人行，必有我＿焉</span><span class="gloss">“When three people walk together, one of them is sure to be my ___.”</span>`,
+    options: ["師 (teacher)", "友 (friend)", "敵 (rival)"] },
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">學而不思則＿</span><span class="gloss">“Learning without thinking is ___.”</span>`,
+    options: ["罔 (wasted)", "樂 (joyful)", "貴 (precious)"] },
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">己所不欲，勿＿於人</span><span class="gloss">“What you do not want for yourself, do not ___ on others.”</span>`,
+    options: ["施 (impose)", "求 (demand)", "言 (speak)"] },
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">君子喻於＿，小人喻於利</span><span class="gloss">“The gentleman understands ___; the petty person understands profit.”</span>`,
+    options: ["義 (what is right)", "禮 (ritual)", "財 (wealth)"] },
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">古之學者為＿，今之學者為人</span><span class="gloss">“In ancient times, learners studied for ___; now they study to impress others.”</span>`,
+    options: ["己 (themselves)", "國 (the state)", "君 (the ruler)"] },
+  { prompt: `Fill in the missing character:<span class="zh-q" lang="zh-Hant">溫故而知＿，可以為師矣</span><span class="gloss">“Review the old and understand the ___, and you may become a teacher.”</span>`,
+    options: ["新 (new)", "古 (ancient)", "禮 (rites)"] }
+];
+const MOYI = [
+  { prompt: "Book of Rites, “The Great Learning” chapter: the way of great learning lies first in…",
+    options: ["Illuminating one’s bright virtue", "Mastering the military arts", "Winning office and fame"] },
+  { prompt: "Book of Rites, “Record of Learning”: “Jade that is not carved cannot become a vessel.” This means…",
+    options: ["People who do not learn cannot understand the Way", "Only fine materials deserve effort", "Beauty matters more than usefulness"] },
+  { prompt: "Book of Rites, “The Doctrine of the Mean”: “What Heaven decrees is called…”",
+    options: ["Human nature", "Fate", "The law"] },
+  { prompt: "The Spring and Autumn Annals is a chronicle of which state?",
+    options: ["Lu, Confucius’s home state", "Qin, which later unified China", "Song, the dynasty’s namesake"] },
+  { prompt: "By tradition, who compiled the Spring and Autumn Annals?",
+    options: ["Confucius", "Mencius", "Laozi"] }
+];
 function drawQuestions() {
-  const ordinals = ["First", "Second", "Third"];
-  return shuffle(Object.keys(BANK)).map((text, k) => {
-    const pool = BANK[text];
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    const correct = pick.options[0];
-    const options = shuffle(pick.options);
-    return { title: `${ordinals[k]} question: ${text}`, prompt: pick.prompt, options, answer: options.indexOf(correct) };
+  const fill = shuffle(TIEJING).slice(0, 2);
+  const explain = MOYI[Math.floor(Math.random() * MOYI.length)];
+  const picks = [
+    ["First", "fill in the Analects (帖經)", fill[0]],
+    ["Second", "fill in the Analects (帖經)", fill[1]],
+    ["Third", "explain the classics (墨義)", explain]
+  ];
+  return picks.map(([ord, kind, q]) => {
+    const correct = q.options[0];
+    const options = shuffle(q.options);
+    return { title: `${ord} question: ${kind}`, prompt: q.prompt, options, answer: options.indexOf(correct) };
   });
 }
 let QUESTIONS = drawQuestions();
@@ -402,7 +440,10 @@ const FACTS = {
   sealing: "Sealing names and recopying every paper were both fully put into practice in the Northern Song.",
   dusk: "Song exams ran in daylight only. Candles were banned so no one could cheat in the dark.",
   group: "Candidates vouched for one another in groups, and guarantors could be barred when one of them cheated.",
-  palace: "Starting in 1057, no one who reached the palace exam was failed there. The emperor only ranked them."
+  palace: "Starting in 1057, no one who reached the palace exam was failed there. The emperor only ranked them.",
+  tiejing: "Early Song jinshi candidates had to fill in ten Analects passages from memory, alongside a poem, a rhapsody, a discourse, and five policy questions.",
+  moyi: "Candidates also wrote out the meaning of ten passages from the Spring and Autumn Annals or the Book of Rites.",
+  discourse: "This was the real discourse topic of the 1057 exam. Chief examiner Ouyang Xiu admired one answer so much he suspected it was by his own student Zeng Gong, so he ranked it second to avoid looking biased. It was actually written by Su Shi."
 };
 const fact = key => FACTS[key] ? `<p class="fact"><strong>What really happened:</strong> ${FACTS[key]}</p>` : "";
 const CAUGHT_FACT = { notes: "notesCaught", pass: "pass", substitute: "substitute" };
@@ -658,8 +699,8 @@ const OLD_QUESTIONS = [
 ];
 
 const ESSAY_OPTIONS = [
-  "Argue that the state should choose officials for virtue, citing Mencius",
-  "Argue for stricter laws and examinations, citing Xunzi",
+  "When in doubt, reward generously and punish lightly, as the ancient sage-kings did",
+  "Punish harshly, so that fear keeps the people in line",
   "Praise the emperor’s wisdom and propose nothing in particular"
 ];
 
@@ -701,13 +742,13 @@ function btn(label, fn, cls = "") {
 const STATUSES = [
   { id: "official", label: "Official’s son", as: "the son of an official", fig: "man", ok: true,
     title: "Son of an official",
-    text: "You’re allowed in. Your father’s rank is a head start: sons of high officials could even be given office through “protection privilege” without passing at all. Your connections also make bribes safer for you." },
+    text: "You’re allowed in. Your father’s rank is a head start: sons of high officials could even be given office through “protection privilege” without passing at all. Your connections also mean your family can easily afford to hire a substitute." },
   { id: "landlord", label: "Landlord’s son", as: "the son of a landowning family", fig: "man", ok: true,
     title: "Son of a landowning family",
-    text: "You’re allowed in. Your family’s rents paid for tutors, books, and years of study. If someone offers a bribe, you can afford it." },
+    text: "You’re allowed in. Your family’s rents paid for tutors, books, and years of study. If you want to hire a substitute, you can afford one." },
   { id: "farmer", label: "Farmer’s son", as: "the son of a poor farmer", fig: "man", ok: true,
     title: "Son of a poor farmer",
-    text: "You’re allowed in, on paper. But every year you studied was a year your family lost your work in the fields. If someone offers a bribe, you won’t be able to pay." },
+    text: "You’re allowed in, on paper. But every year you studied was a year your family lost your work in the fields. You could never afford to hire a substitute." },
   { id: "daughter", label: "Daughter", as: "a daughter", fig: "woman", ok: false,
     zh: "唯男子得應試", rule: "Only men are permitted to sit the examination.",
     text: "Women could not take the civil service examinations or hold office, however well they knew the classics." },
@@ -855,7 +896,7 @@ function intro() {
   render(`
     ${introScene()}
     <h1>The Examination Hall</h1>
-    <p>Kaifeng, the Song capital, spring of 1057. You have spent years memorizing the classics for this one exam. Pass, and you become an official. Fail, and you wait years for another chance.</p>
+    <p>Kaifeng, the Song capital, spring of 1057. Last autumn you passed the prefectural exam back home, where most candidates fail. Now you face the departmental exam in the capital. Pass, and you go on to the palace exam before the emperor. Fail, and you wait years for another chance.</p>
     <p>Along the way, people will offer you ways to cheat. Each one helps, and each one could end your exam on the spot.</p>
     ${READING_NOTE}
     <p class="note">About three minutes. Every run is different.</p>
@@ -1040,6 +1081,7 @@ function oldGate() {
 
 function question(i) {
   const q = QUESTIONS[i];
+  const note = i === 0 ? fact("tiejing") : i === 2 ? fact("moyi") : "";
   const next = () => (i + 1 < QUESTIONS.length ? question(i + 1) : essay());
   const answer = k => {
     Music.sfx("write");
@@ -1103,6 +1145,7 @@ function question(i) {
     <h2>${q.title}</h2>
     <p>${q.prompt}</p>
     <div class="choices">${q.options.map((o, k) => btn(o, () => answer(k))).join("")}</div>
+    ${note}
   `, "經義");
   if (!offer) return showOptions();
 
@@ -1122,29 +1165,15 @@ function essay() {
     Music.sfx("write");
     // the empty flattery essay earns nothing
     if (k !== 2) S.score++;
-    S.log.push(`Policy essay: ${k === 2 ? "wrote empty flattery, which earned nothing" : "wrote a real argument"}.`);
+    S.log.push(`Discourse: ${k === 2 ? "wrote empty flattery, which earned nothing" : "wrote a real argument"}.`);
     grading();
   };
-  const sigRisk = riskNow(S.status === "official" ? 0.2 : CONFIG.risk.signal);
-  const poor = S.status === "farmer";
   render(`
     <p class="progress">Question 4 of 4</p>
-    <h2>The policy essay</h2>
-    <p>The final question asks how the state should find good officials. You have one essay to write. What will you argue?</p>
+    <h2>The discourse (論)</h2>
+    <p>The examiners have set this year’s discourse topic: <strong>“On the Utmost Kindness in Rewards and Punishments”</strong> (<span lang="zh-Hant">刑賞忠厚之至論</span>). How will you argue?</p>
     <div class="choices">${ESSAY_OPTIONS.map((o, k) => btn(o, () => choose(k))).join("")}</div>
-    ${poor ? POOR_OFFER : ""}<div class="offer" ${poor ? "hidden" : ""}>
-      <h3>Buy a secret signal?</h3>
-      <p>A clerk slips you a note. Names are sealed on every paper, and clerks recopy each answer so examiners can’t recognize handwriting. But if you work this exact phrase into your essay, an examiner who has been paid will know it’s yours.</p>
-      <p class="risk">Chance the scheme is exposed: ${pct(sigRisk)}</p>${S.cheats ? `<p class="risk">You’ve cheated before. The officials are watching you more closely.</p>` : ""}
-      <div class="choices">${btn("Pay and use the signal phrase", () => {
-        S.cheats++;
-        if (roll(sigRisk)) return caught("Another official notices the same odd phrase in a paper and traces it back to the bribe.", PENALTY.signal);
-        S.signal = true;
-        S.log.push("Bought a secret signal phrase from a clerk. It was never exposed.");
-        render(`<p class="progress">Question 4 of 4</p><h2>The phrase is in</h2><p>You work the phrase into your opening line. Now write the rest of the essay.</p>
-          <div class="choices">${ESSAY_OPTIONS.map((o, k) => btn(o, () => choose(k))).join("")}</div>`, "策論");
-      })}</div>
-    </div>
+    ${fact("discourse")}
   `, "策論");
 }
 
@@ -1217,7 +1246,7 @@ function reflection(passed) {
   const notes = {
     official: passed ? "You passed, but as an official’s son you might have been given office anyway. What was the exam proving?" : "You failed, but your father’s rank could still win you an office through protection privilege.",
     landlord: "Your family’s money paid for years of preparation. How much of your result was your own merit?",
-    farmer: passed ? "You passed with no money for tutors or bribes. How many farmers’ sons could afford even to try?" : "You had less time, fewer books, and no money for bribes. Was this a fair contest?"
+    farmer: passed ? "You passed with no money for tutors or substitutes. How many farmers’ sons could afford even to try?" : "You had less time, fewer books, and no money for substitutes. Was this a fair contest?"
   };
   const extra = (barred.length ? `<p class="note">Before you got in, the wheel made you ${list}, and the gate was closed to you.</p>` : "")
     + (notes[S.status] ? `<p class="note">${notes[S.status]}</p>` : "");
