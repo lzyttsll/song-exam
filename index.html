@@ -255,7 +255,66 @@ const PENALTY = {
   signal: "You’re disqualified, and the clerk and examiner who took your money face punishment too."
 };
 
-const QUESTIONS = [
+// ---------- Question bank ----------
+// Each run draws one question from each text, in random order, with the choices shuffled.
+// Write the correct answer FIRST in each options list; the game shuffles them.
+const BANK = {
+  Mencius: [
+    { prompt: "Mencius argues that human nature is…",
+      options: ["Good, the way water naturally flows downward", "Bad, so it must be straightened by ritual", "Neither good nor bad, like a willow that can be shaped"] },
+    { prompt: "According to Mencius, the way of learning is nothing other than…",
+      options: ["Seeking the lost heart", "Memorizing the rites of the Zhou", "Serving one’s ruler loyally"] },
+    { prompt: "Mencius says that anyone who suddenly sees a child about to fall into a well would feel…",
+      options: ["Alarm and compassion, with no thought of reward", "Nothing, unless the child were his own", "Fear of being blamed by the child’s parents"] },
+    { prompt: "For Mencius, the heart of compassion is the sprout of…",
+      options: ["Benevolence", "Wisdom", "Ritual propriety"] },
+    { prompt: "In Mencius’s story of Ox Mountain, the bare hillside shows that…",
+      options: ["Goodness can be stripped away, but bareness isn’t the mountain’s true nature", "Some places, like some people, are bad by nature", "Nature must be cut back for people to flourish"] },
+    { prompt: "In Mencius’s parable, a farmer from the state of Song tugs on his sprouts to help them grow. What happens?",
+      options: ["They wither", "They grow twice as fast", "His neighbors copy him"] },
+    { prompt: "Mencius ranks the people, the altars of the state, and the ruler. Which comes first?",
+      options: ["The people", "The ruler", "The altars of the state"] }
+  ],
+  Xunzi: [
+    { prompt: "Xunzi’s “Encouraging Learning” opens by declaring that…",
+      options: ["Learning must never stop", "The sage is born, not made", "Talent matters more than study"] },
+    { prompt: "Xunzi argues that human nature is bad, and that goodness comes from…",
+      options: ["Deliberate effort and the rituals of the sages", "A sprout every person is born with", "Following one’s natural desires"] },
+    { prompt: "Xunzi compares human nature to warped wood. What makes it straight?",
+      options: ["Steaming it and pressing it against a straightening frame", "Leaving it to grow on its own", "Cutting it down and planting again"] },
+    { prompt: "Xunzi says blue dye comes from the indigo plant, yet is bluer than the plant. His point is that…",
+      options: ["Learning can make a student surpass his teacher", "Nature always beats human effort", "Color matters more than substance"] }
+  ],
+  Analects: [
+    { prompt: "The Analects opens: “To learn, and at due times to practice what you have learned — is that not…”",
+      options: ["A pleasure?", "A duty?", "A burden?"] },
+    { prompt: "Confucius warns that learning without thinking is…",
+      options: ["Wasted, and thinking without learning is dangerous", "Safe, as long as you memorize carefully", "The surest path to office"] },
+    { prompt: "Confucius says people in ancient times learned to improve themselves. Now, he complains, they learn…",
+      options: ["To impress others", "Only from books", "Too slowly"] },
+    { prompt: "Confucius says the gentleman understands what is right, while the petty person understands…",
+      options: ["What is profitable", "What is beautiful", "What is ancient"] }
+  ]
+};
+
+const shuffle = arr => {
+  const a = arr.slice();
+  for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; }
+  return a;
+};
+function drawQuestions() {
+  const ordinals = ["First", "Second", "Third"];
+  return shuffle(Object.keys(BANK)).map((text, k) => {
+    const pool = BANK[text];
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const correct = pick.options[0];
+    const options = shuffle(pick.options);
+    return { title: `${ordinals[k]} question: ${text}`, prompt: pick.prompt, options, answer: options.indexOf(correct) };
+  });
+}
+let QUESTIONS = drawQuestions();
+
+const OLD_QUESTIONS = [
   {
     title: "First question: the classics",
     prompt: "Mencius argues that human nature is…",
@@ -286,6 +345,7 @@ const ESSAY_OPTIONS = [
 let S;
 function reset() {
   S = { step: 0, score: 0, hasNotes: false, signal: false, cheats: 0, log: [], spins: [], status: null };
+  QUESTIONS = drawQuestions();
 }
 const sheet = document.getElementById("sheet");
 const roll = p => Math.random() < p;
