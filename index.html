@@ -58,7 +58,7 @@ body {
   padding: 2.5rem 1rem 3rem;
 }
 .sheet {
-  position: relative;
+  position: relative; z-index: 1;
   width: 100%; max-width: 40rem;
   background-color: var(--surface);
   background-image: repeating-linear-gradient(90deg, transparent 0 2.4rem, var(--rule) 2.4rem calc(2.4rem + 1px));
@@ -79,7 +79,7 @@ body {
   border-left: 1px solid var(--line); padding-left: .55rem;
 }
 .plaque {
-  font-family: "Noto Serif TC", serif; font-weight: 900;
+  position: relative; z-index: 1;  font-family: "Noto Serif TC", serif; font-weight: 900;
   font-size: 2.2rem; letter-spacing: .4em; line-height: 1;
   color: var(--gold);
   background: #17100d;
@@ -140,6 +140,29 @@ body {
   .scene .gate { width: 6.5rem; }
   .scene .walker { width: 2.1rem; }
 }
+/* inside the examination hall: whitewashed wall, plain wooden posts and beam, a desk at the bottom */
+body.hall {
+  --hall-wall: #ddd7c9; --hall-wood: #6b4529; --hall-wood-dark: #46301d;
+  background-color: var(--hall-wall);
+  background-image:
+    linear-gradient(180deg, var(--hall-wood) 0 1.2rem, var(--hall-wood-dark) 1.2rem 1.6rem, rgba(0, 0, 0, 0.12) 1.6rem 2rem, transparent 2rem),
+    radial-gradient(ellipse at 50% 40%, transparent 45%, rgba(40, 25, 10, 0.28) 100%),
+    repeating-linear-gradient(90deg, transparent 0 11rem, var(--hall-wood) 11rem 12.1rem, var(--hall-wood-dark) 12.1rem 12.45rem, transparent 12.45rem 13rem);
+  background-attachment: fixed;
+}
+body.hall::after {
+  content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 4.5rem; z-index: 0; pointer-events: none;
+  background:
+    repeating-linear-gradient(178deg, rgba(255, 255, 255, 0.05) 0 3px, transparent 3px 11px),
+    linear-gradient(180deg, #7d5534, #5a3a22);
+  border-top: 3px solid #3b2615;
+  box-shadow: 0 -.4rem 1rem rgba(0, 0, 0, 0.25);
+}
+body.hall .plaque { color: #efe6d2; background: var(--hall-wood-dark); border-color: #c9a24a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.hall { --hall-wall: #2c2823; --hall-wood: #4a3020; --hall-wood-dark: #2a1a10; }
+}
+:root[data-theme="dark"] body.hall { --hall-wall: #2c2823; --hall-wood: #4a3020; --hall-wood-dark: #2a1a10; }
 .prize {
   clear: both; text-align: center; margin: 1.5rem 0 1rem; padding: 1.25rem 1rem;
   background: #17100d; color: #efe6d2;
@@ -353,7 +376,9 @@ const pct = p => Math.round(p * 100) + "%";
 
 function render(html, margin) {
   const avatar = S && S.gender && !html.includes('class="seal')
-    ? `<div class="avatar" aria-hidden="true">${figure(S.gender === "woman" ? "disguised" : "man")}</div>` : "";
+    ? `<div class="avatar" aria-hidden="true">${figure(S.gender === "woman" ? "disguised" : "man", STATUS_LOOK[S.status] || {})}</div>` : "";
+  // inside the hall (the questions and the essay), switch to the examination-hall backdrop
+  document.body.classList.toggle("hall", margin === "經義" || margin === "策論");
   sheet.innerHTML = `<div class="margin-title" aria-hidden="true">${margin}</div>` + avatar + html;
   const first = sheet.querySelector("button");
   if (first) first.focus({ preventScroll: true });
@@ -482,6 +507,20 @@ const POOR_OFFER = `
       <p>Other candidates are paying a clerk for a phrase that a bribed examiner will recognize in their essays. You can’t afford it.</p>
     </div>`;
 
+// Candidates wore plain, light-colored scholar's robes, so variety comes from shade, fabric and sash
+const WALKER_LOOKS = [
+  { robe: "#f3f0e8", sash: "#3d5a73" },
+  { robe: "#e2dbca", sash: "#a2342a" },
+  { robe: "#ebe8e1", sash: "#4a5a5b" },
+  { robe: "#d8cfb8", sash: "#7a5232" }
+];
+// Your own robe hints at your family’s wealth
+const STATUS_LOOK = {
+  official: { robe: "#f8f6f0", sash: "#c9a24a" },  // fine white silk, gold sash
+  landlord: { robe: "#eeebe3", sash: "#3d5a73" },  // good cloth
+  farmer:   { robe: "#d6cdb4", sash: "#7a5232" }   // undyed hemp, plain cord
+};
+
 function introScene() {
   const gate = `<svg viewBox="0 0 120 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <rect x="18" y="40" width="12" height="90" fill="#8a241b" stroke="#1d2729" stroke-width="1.5"/>
@@ -495,7 +534,7 @@ function introScene() {
   </svg>`;
   // four candidates, evenly spaced along the same loop
   const walkers = [0, 1, 2, 3].map(k =>
-    `<div class="walker" style="animation-delay: ${-k * 3.5}s"><div>${figure("man")}</div></div>`).join("");
+    `<div class="walker" style="animation-delay: ${-k * 3.5}s"><div>${figure("man", WALKER_LOOKS[k])}</div></div>`).join("");
   return `<div class="scene" aria-hidden="true">${walkers}<div class="gate">${gate}</div></div>`;
 }
 
@@ -512,9 +551,9 @@ function intro() {
 }
 
 // Little Song-style figures: "man", "woman", or "disguised" (a woman in a scholar's cap)
-function figure(kind) {
+function figure(kind, look = {}) {
   const dark = "#1d2729", skin = "#ecc9a3", red = "#a2342a", gold = "#c9a24a";
-  const robe = kind === "woman" ? "#c98b8b" : "#d9e2e6";
+  const robe = kind === "woman" ? "#c98b8b" : (look.robe || "#ece9e1");
   const capped = kind !== "woman";
   const ribbons = capped
     ? `<path d="M47 46 Q37 60 41 76" stroke="${dark}" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M73 46 Q83 60 79 76" stroke="${dark}" stroke-width="3" fill="none" stroke-linecap="round"/>` : "";
@@ -527,7 +566,7 @@ function figure(kind) {
     : `<circle cx="60" cy="29" r="10" fill="${dark}"/><path d="M45 52 Q45 35 60 35 Q75 35 75 52 Q70 43 60 43 Q50 43 45 52 Z" fill="${dark}"/><line x1="66" y1="24" x2="84" y2="16" stroke="${red}" stroke-width="2.5" stroke-linecap="round"/><circle cx="84" cy="16" r="3" fill="${gold}"/>`;
   return `<svg viewBox="0 0 120 160" xmlns="http://www.w3.org/2000/svg">
     ${ribbons}${body}
-    <rect x="43" y="104" width="34" height="4" fill="${red}"/>
+    <rect x="43" y="104" width="34" height="4" fill="${look.sash || red}"/>
     <path d="M42 84 Q24 104 30 132 L58 126 Z" fill="${robe}" stroke="${dark}" stroke-width="1.5"/>
     <path d="M78 84 Q96 104 90 132 L62 126 Z" fill="${robe}" stroke="${dark}" stroke-width="1.5"/>
     <circle cx="60" cy="126" r="5" fill="${skin}" stroke="${dark}" stroke-width="1"/>
