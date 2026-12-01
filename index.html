@@ -306,6 +306,7 @@ const CONFIG = {
   },
   groupRisk: 0.1,          // chance someone in your guarantee group is caught and you're punished with him
   daylightSeconds: 90,     // time from the first question until sunset
+  oneMissPassChance: 0.15, // chance a paper with one wrong answer still makes the quota (0 = never)
   neighborAccuracy: 0.7    // how often a passed answer is actually right
 };
 
@@ -984,7 +985,7 @@ function result() {
   else if (S.signal) { passed = true; why = "The bribed examiner spotted your phrase and ranked you near the top, whatever your answers said."; }
   else if (S.score === total) { passed = true; why = "Every answer was sound. You earned your place on the list."; }
   else if (S.score === total - 1) {
-    passed = roll(0.5);
+    passed = roll(CONFIG.oneMissPassChance);
     why = passed ? "One answer was weak, but you squeezed in under the quota." : "One weak answer, and the quota was small. Strong papers were turned away this year, and yours was one of them.";
   } else { passed = false; why = "Too many weak answers. Your name isn’t on the list."; }
   S.final = { passed, why };
