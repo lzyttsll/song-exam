@@ -1094,13 +1094,11 @@ function question(i) {
   // build an offer, if one appears
   let offer = "";
   // guarantee at least one offer: if none has appeared by the last question, force one
+  // if you smuggled notes past the gate, you can check them on every classics question
   const lastChance = i === QUESTIONS.length - 1 && !S.hallOffers;
-  if (lastChance || roll(CONFIG.hallOfferChance)) {
+  if (S.hasNotes || lastChance || roll(CONFIG.hallOfferChance)) {
     S.hallOffers = (S.hallOffers || 0) + 1;
-    const pool = [];
-    if (S.hasNotes) pool.push("notes");
-    pool.push("pass");
-    const kind = pool[Math.floor(Math.random() * pool.length)];
+    const kind = S.hasNotes ? "notes" : "pass";
     const text = {
       notes: ["Check your hidden book?", "The proctor has turned his back. Your hidden notes are right there in your robe."],
       pass: ["Take a passed answer? (傳義)", "The candidate at the next desk slides a folded slip toward you with this answer written on it. He might be wrong, though."]
